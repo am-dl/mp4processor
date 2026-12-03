@@ -1,0 +1,9 @@
+{
+  "name": "mp4processor",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.js",
+  "exports": "./index.js",
+  "description": "Tags MP4 files, remuxes fragmented MP4 and repairs audio boxes.",
+  "license": "MIT"
+}
