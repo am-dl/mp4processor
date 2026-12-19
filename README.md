@@ -16,14 +16,16 @@ const tagged = audio.save();
 const progressive = remuxFragmentedMp4ToProgressiveM4a(fragmentedBytes);
 ```
 
-Video uses a four step flow over random access file objects, so large files stay on disk.
+Video uses a four step flow over random access file objects, so large files stay on disk. Subtitle times are in milliseconds.
 
 ```js
-import { inspectFile, planMux, writeMux, verifyMux } from 'mp4processor';
+import { inspectFile, subtitleTrack, planMux, writeMux, verifyMux } from 'mp4processor';
 
 const video = inspectFile(videoFile).tracks.find(t => t.handler === 'vide');
 const audio = inspectFile(audioFile).tracks.find(t => t.handler === 'soun');
-const plan = planMux(video, audio);
+const cues = [{ start: 500, end: 2000, text: 'Hello' }];
+const subtitles = subtitleTrack(cues, video.movieTimescale, video, audio);
+const plan = planMux(video, audio, [subtitles]);
 writeMux(plan, output);
-verifyMux(output, [video, audio]);
+verifyMux(output, [video, audio, subtitles]);
 ```

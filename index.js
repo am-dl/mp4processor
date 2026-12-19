@@ -5,3 +5,4 @@ export { extractEsdsBitrates, patchEsdsBitrates, extractEsdsDecoderConfig, patch
 export { readAudioBoxes, restoreAudioBoxes, describeAudioBoxes } from './boxes.js';
 export { inspectFile, planMux, writeMux, verifyMux } from './video.js';
 export { readComposition, writeComposition } from './video.js';
+export { subtitleTrack } from './video.js';
