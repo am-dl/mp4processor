@@ -3,3 +3,4 @@ export { Atom, Atoms, AtomError } from './atom.js';
 export { remuxFragmentedMp4ToProgressiveM4a } from './remux.js';
 export { extractEsdsBitrates, patchEsdsBitrates, extractEsdsDecoderConfig, patchEsdsDecoderConfig } from './esds.js';
 export { readAudioBoxes, restoreAudioBoxes, describeAudioBoxes } from './boxes.js';
+export { inspectFile, planMux, writeMux, verifyMux } from './video.js';
