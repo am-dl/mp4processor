@@ -548,3 +548,57 @@ export function verifyMux(output, originals) {
     return final;
 }
 
+export function subtitleTrack(cues, movieTimescale, video, audio) {
+    const header = child(video.trak, 'tkhd');
+
+    const width = u32(header, header.length - 8) / 65536 || u16(video.entries[0].bytes, 32);
+    const height = u32(header, header.length - 4) / 65536 || u16(video.entries[0].bytes, 34);
+    if (!(width > 0 && width <= 32767 && height > 0 && height <= 32767)) throw new Error('Unsupported subtitle geometry');
+    const subtitleHeight = Math.max(1, Math.round(height * .15));
+    const usedGroups = new Set([video, audio].filter(Boolean).map(track => {
+        const h = child(track.trak, 'tkhd');
+        return u16(h, h[8] ? 54 : 42);
+    }));
+    let group = 2;
+    while (usedGroups.has(group)) group++;
+    const encoder = new TextEncoder(), samples = [], payloads = [];
+    let dts = 0, at = 0;
+    const add = (text, duration) => {
+        if (duration <= 0) return;
+        if (!Number.isSafeInteger(duration) || duration > 0xffffffff || !Number.isSafeInteger(dts + duration)) throw new Error('Invalid subtitle timing');
+        const encoded = encoder.encode(text);
+        if (encoded.length > 65535) throw new Error('Subtitle too long');
+        const bytes = new Uint8Array(encoded.length + 2);
+        bytes[0] = encoded.length >> 8; bytes[1] = encoded.length & 255; bytes.set(encoded, 2);
+        samples.push({ at, size: bytes.length, duration, cts: 0, dts, description: 1, sync: true });
+        payloads.push(bytes); at += bytes.length; dts += duration;
+    };
+    for (const cue of cues) {
+        if (!Number.isFinite(cue.start) || !Number.isFinite(cue.end)) throw new Error('Invalid subtitle timing');
+        const start = Math.max(dts, Math.round(cue.start)), end = Math.round(cue.end);
+        add('', start - dts); add(cue.text, end - dts);
+    }
+    add('', 1);
+    const payload = concat(...payloads);
+    const file = { size: payload.length, read: (at, length) => payload.slice(at, at + length), copyTo: (output, at, length) => { if (length) output.write(payload.subarray(at, at + length)); } };
+    const tkhd = new Uint8Array(84); tkhd[3] = 3; put32(tkhd, 12, 3);
+
+    tkhd[34] = group >> 8; tkhd[35] = group & 255;
+    put32(tkhd, 40, 65536); put32(tkhd, 56, 65536); put32(tkhd, 72, 1073741824);
+    put32(tkhd, 68, Math.round((height - subtitleHeight) * 65536));
+    put32(tkhd, 76, Math.round(width * 65536)); put32(tkhd, 80, subtitleHeight * 65536);
+    const mdhd = new Uint8Array(24); put32(mdhd, 12, 1000); mdhd[20] = 0x15; mdhd[21] = 0xc7;
+    const hdlr = concat(words(0, 0), new Uint8Array([115,98,116,108]), new Uint8Array(12), encoder.encode('Closed captions\0'));
+    const tx3g = new Uint8Array(38); tx3g[7] = 1; tx3g[12] = 0; tx3g[13] = 0xff;
+    const rectangle = new DataView(tx3g.buffer);
+    rectangle.setInt16(22, subtitleHeight); rectangle.setInt16(24, Math.round(width));
+
+    tx3g[31] = 1; tx3g[33] = 16; tx3g.fill(255, 34, 38);
+    const font = box('ftab', new Uint8Array([0,1,0,1,5,65,114,105,97,108]));
+    const stsd = full('stsd', 0, words(1), box('tx3g', tx3g, font));
+    const stbl = box('stbl', stsd);
+    const dinf = box('dinf', full('dref', 0, words(1), box('url ', words(1))));
+    const trak = box('trak', box('tkhd', tkhd), box('mdia', box('mdhd', mdhd), box('hdlr', hdlr), box('minf', full('nmhd', 0), dinf, stbl)));
+    return { file, trak, stbl, handler: 'sbtl', timescale: 1000, movieTimescale, samples, duration: dts,
+        startDts: 0, entries: children(stsd, 16) };
+}
